@@ -1,10 +1,11 @@
-const CACHE_NAME='duc-classroom-2026.07.19.2';
+const CACHE_NAME='duc-classroom-2026.11.01.1';
 const LOCAL_CORE=[
   './',
   './index.html',
   './student/',
   './student/index.html',
   './tuition-poster.js',
+  './student-color-picker.js',
   './student/manifest.webmanifest',
   './manifest.webmanifest',
   './assets/logo-duc.jpg',

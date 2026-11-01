@@ -6,6 +6,7 @@ const { JSDOM } = require('jsdom');
 
 const sourcePath = path.join(__dirname, '..', 'index.html');
 const tuitionPosterPath = path.join(__dirname, '..', 'tuition-poster.js');
+const colorPickerPath = path.join(__dirname, '..', 'student-color-picker.js');
 const serviceWorkerPath = path.join(__dirname, '..', 'sw.js');
 const studentSourcePath = path.join(__dirname, '..', 'student', 'index.html');
 const edgeFunctionPath = path.join(__dirname, '..', 'supabase', 'functions', 'student-portal', 'index.ts');
@@ -13,6 +14,7 @@ const studentSqlPath = path.join(__dirname, '..', 'supabase', 'student_portal.sq
 const studentFeaturesSqlPath = path.join(__dirname, '..', 'supabase', 'student_features.sql');
 const html = fs.readFileSync(sourcePath, 'utf8')
   .replace(/<script src="https:\/\/cdn\.jsdelivr\.net[\s\S]*?<\/script>/g, '');
+const colorPickerScript = fs.readFileSync(colorPickerPath, 'utf8');
 
 async function createApp() {
   const messages = [];
@@ -31,6 +33,7 @@ async function createApp() {
       Object.defineProperty(window.navigator, 'serviceWorker', { value: undefined });
     }
   });
+  dom.window.eval(colorPickerScript);
   await new Promise(resolve => setTimeout(resolve, 80));
   return { dom, window: dom.window, messages };
 }
@@ -336,4 +339,96 @@ test('hồ sơ, ảnh đại diện và bài nộp học sinh dùng kho riêng t
   assert.match(sql, /values \('student-work', 'student-work', false/i);
   assert.match(sql, /student_work_teacher_select/);
   assert.doesNotMatch(sql, /student_work_student_select/);
+});
+
+test('bảng màu tự cấp màu khác nhau cho cả học sinh cũ và trên 32 học sinh', async () => {
+  const { dom, window } = await createApp();
+  window.eval(`db.students=Array.from({length:45},(_,i)=>({id:'s'+i,name:'Học sinh '+i,full:'Học sinh '+i,grade:9,fee:150000,status:'active',subjects:'KHTN'})); normalizeStudentColors()`);
+  const colors = window.eval('db.students.map(s=>s.color)');
+  assert.equal(new Set(colors).size, 45);
+  assert.ok(colors.every(color => /^#[0-9A-F]{6}$/.test(color)));
+  assert.equal(window.eval('normalizeStudentColors()'), false);
+  dom.window.close();
+});
+
+test('bảng màu từ chối chọn màu đã có người dùng và lưu màu không đụng dữ liệu học phí', async () => {
+  const { dom, window, messages } = await createApp();
+  seed(window);
+  window.eval(`db.students.push({id:'s2',name:'NGỌC TRÂM',full:'NGỌC TRÂM',grade:9,fee:180000,status:'active',subjects:'KHTN'}); normalizeStudentColors(); openStudentColorBoard('s1')`);
+  const chosen = window.document.querySelector('#studentBoardChosen');
+  const original = chosen.value;
+  const usedBySecondStudent = window.eval('db.students[1].color');
+  const before = window.eval('JSON.stringify({schedules:db.schedules,attendance:db.attendance,paymentTransactions:db.paymentTransactions})');
+  window.eval(`chooseStudentBoardColor('${usedBySecondStudent}')`);
+  assert.notEqual(chosen.value, original);
+  assert.equal(chosen.value, usedBySecondStudent);
+  assert.equal(window.document.querySelector('#studentBoardSave').disabled, true);
+  assert.ok(messages.length === 0);
+  assert.ok(window.document.querySelector('#advancedBoardPicker .picker-preset:disabled'));
+  window.eval(`chooseStudentBoardColor('#112233'); saveStudentBoardColor()`);
+  assert.equal(window.eval('db.students[0].color'), '#112233');
+  assert.equal(window.eval('JSON.stringify({schedules:db.schedules,attendance:db.attendance,paymentTransactions:db.paymentTransactions})'), before);
+  assert.match(window.document.querySelector('#timetableBody .lesson-chip').getAttribute('style'), /#112233/i);
+  assert.match(window.document.querySelector('.mobile-lesson').getAttribute('style'), /#112233/i);
+  assert.equal(window.eval('validClassroomData(db)'), true);
+  dom.window.close();
+});
+
+test('hồ sơ học sinh mới có bảng chọn màu riêng và tự ngăn màu trùng', async () => {
+  const { dom, window } = await createApp();
+  seed(window, { payment: false });
+  window.eval('normalizeStudentColors(); openStudentModal()');
+  const form = window.document.querySelector('#modalBody form');
+  assert.ok(form.elements.color.value);
+  assert.equal(form.querySelectorAll('.picker-preset').length, 32);
+  assert.ok(form.querySelector('.picker-preset:disabled'));
+  assert.equal(window.eval('validClassroomData({...db,students:db.students.map(({color,...rest})=>rest)})'), true);
+  dom.window.close();
+});
+
+test('bộ chọn nâng cao có ô sắc độ, thanh hue, HEX, eyedropper và gradient hai điểm màu', async () => {
+  const { dom, window } = await createApp();
+  seed(window, { payment: false });
+  window.eval(`normalizeStudentColors(); openStudentColorBoard('s1')`);
+  const doc = window.document;
+  assert.ok(doc.querySelector('.picker-sv'));
+  assert.ok(doc.querySelector('.picker-hue'));
+  assert.ok(doc.querySelector('.picker-hex'));
+  assert.equal(doc.querySelector('.picker-eyedropper').disabled, true);
+  doc.querySelector('[data-mode="gradient"]').click();
+  assert.equal(doc.querySelector('.picker-gradient-tools').hidden, false);
+  doc.querySelector('[data-stop="secondary"]').click();
+  const hex = doc.querySelector('.picker-hex');
+  hex.value = '#FF00CC';
+  hex.dispatchEvent(new window.Event('change', { bubbles: true }));
+  const angle = doc.querySelector('.picker-angle');
+  angle.value = '45';
+  angle.dispatchEvent(new window.Event('input', { bubbles: true }));
+  doc.querySelector('#studentBoardSave').click();
+  assert.equal(window.eval('db.students[0].colorMode'), 'gradient');
+  assert.equal(window.eval('db.students[0].color2'), '#FF00CC');
+  assert.equal(window.eval('db.students[0].colorAngle'), 45);
+  assert.match(doc.querySelector('#timetableBody .lesson-chip').getAttribute('style'), /linear-gradient\(45deg/i);
+  assert.match(doc.querySelector('.mobile-lesson').getAttribute('style'), /linear-gradient\(45deg/i);
+  assert.equal(window.eval('validClassroomData(db)'), true);
+  dom.window.close();
+});
+
+test('thanh sắc màu và nhập HEX thay được màu chính nhưng không cho chọn trùng', async () => {
+  const { dom, window } = await createApp();
+  seed(window, { payment: false });
+  window.eval(`db.students.push({id:'s2',name:'Học sinh 02',full:'Học sinh 02',grade:9,fee:150000,status:'active',subjects:'KHTN'}); normalizeStudentColors(); openStudentColorBoard('s1')`);
+  const hue = window.document.querySelector('.picker-hue');
+  hue.value = '180';
+  hue.dispatchEvent(new window.Event('input', { bubbles: true }));
+  assert.notEqual(window.document.querySelector('#studentBoardChosen').value, '#0F766E');
+  const hex=window.document.querySelector('.picker-hex');
+  const taken=window.eval('db.students[1].color');
+  hex.value=taken;
+  hex.dispatchEvent(new window.Event('change', { bubbles: true }));
+  assert.equal(window.document.querySelector('#studentBoardSave').disabled, true);
+  hex.value='#112233';
+  hex.dispatchEvent(new window.Event('change', { bubbles: true }));
+  assert.equal(window.document.querySelector('#studentBoardSave').disabled, false);
+  dom.window.close();
 });
