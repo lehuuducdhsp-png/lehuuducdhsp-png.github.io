@@ -221,7 +221,7 @@
     const SUPABASE_PUBLISHABLE_KEY='sb_publishable_u05uKoArlUZn_OMtS5aVgA__W3np9Hb';
     const AUTH_USERNAME='lehuuducdhsp';
     const AUTH_EMAIL='lehuuducdhsp@gmail.com';
-    const APP_VERSION='2026.11.01.1';
+    const APP_VERSION='2026.12.04.1';
     const DEVICE_ID=localStorage.getItem('ducDeviceId')||`${Date.now().toString(36)}-${Math.random().toString(36).slice(2,10)}`;
     localStorage.setItem('ducDeviceId',DEVICE_ID);
     let supabaseClient=null,currentSession=null,cloudRowReady=localStorage.getItem('ducCloudReady')==='1',cloudSaveTimer=null,cloudDirty=localStorage.getItem('ducCloudPending')==='1',cloudSaving=false,cloudRefreshing=false,cloudLastUpdated='',cloudLoadedUser='',cloudRealtimeChannel=null,cloudRealtimeUser='';
@@ -701,7 +701,7 @@ function paymentExactSessionIds(payment){const ids=Array.isArray(payment?.period
     window.addEventListener('offline',updateNetworkStatus);
     window.setInterval(()=>{if(document.getElementById('classroomApp').style.display==='block'){setDates();renderDashboard();refreshCloudWhenActive();enforceIdleSession()}},20000);
   </script>
-  <script src="./tuition-poster.js?v=2026.11.01.1"></script>
+  <script src="./tuition-poster.js?v=2026.12.04.1"></script>
   <script src="./student-color-picker.js?v=2026.11.01.1"></script>
 </body>
 </html>
